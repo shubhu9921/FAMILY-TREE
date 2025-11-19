@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Family Tree — Side Split (Maternal / Paternal)</title>
+<style>
+  :root{
+    --bg:#f0fbf9;
+    --panel:#ffffff;
+    --muted:#6b7b84;
+    --maternal:#2fbf9a;   /* green */
+    --paternal:#f1c40f;   /* yellow */
+    --me:#3498db;         /* blue */
+    --node-bg:#ffffff;
+    --shadow: 0 8px 22px rgba(0,0,0,0.08);
+  }
+  *{box-sizing:border-box;font-family:Inter,Segoe UI,Roboto,Arial,sans-serif}
+  body{
+    margin:0;padding:28px;background:var(--bg);color:#08303a;
+  }
+
+  h1{margin:0 0 8px;color:var(--muted);text-align:center}
+  p.subtitle{margin:0 0 18px;text-align:center;color:var(--muted)}
+
+  /* top controls */
+  .top {
+    max-width:1150px;margin:0 auto 18px;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;
+  }
+  #search{padding:10px;border-radius:10px;border:1px solid #d6eae5;width:320px}
+
+  .toggles{display:flex;gap:8px}
+
+  /* layout: form + tree + details */
+  .layout {
+    max-width:1150px;margin:12px auto;display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;justify-content:center;
+  }
+
+  .card{background:var(--panel);padding:16px;border-radius:12px;box-shadow:var(--shadow);width:320px}
+
+  /* form */
+  label{display:block;margin-top:10px;color:var(--muted);font-size:13px}
+  input,select,button{width:100%;padding:9px;border-radius:8px;border:1px solid #d6eae5;margin-top:6px}
+  button.primary{background:var(--me);color:white;border:none;font-weight:700;padding:10px;border-radius:10px;cursor:pointer}
+  button.primary:hover{opacity:.95}
+
+  /* Tree large panel */
+  .tree-card{width:760px;padding:18px}
+  .tree-wrap{position:relative;padding:18px;background:linear-gradient(180deg,#ffffff, #fbfffd);border-radius:10px;box-shadow:0 10px 30px rgba(2,6,23,0.06);min-height:420px}
+  .gen-row{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:10px 0;position:relative}
+  .gen-label{position:absolute;left:50%;transform:translateX(-50%);top:-10px;background:transparent;color:#557;color:transparent}
+
+  .col {flex:1; display:flex; justify-content:center; gap:12px; flex-wrap:nowrap; min-height:64px}
+  .col.center {flex:0 0 160px} /* center column for "Me" */
+  .node {
+    width:110px;
+    height:110px;
+    border-radius:50%;
+    background:var(--node-bg);
+    display:flex;align-items:center;justify-content:center;
+    text-align:center;padding:6px;
+    box-shadow:0 6px 18px rgba(0,0,0,0.06);
+    font-weight:700;color:#07323a;
+    cursor:pointer;
+    position:relative;
+    transition:transform .14s ease;
+  }
+  .node:hover{transform:translateY(-4px)}
+  .node.small{width:86px;height:86px;font-size:13px}
+  .node.xsmall{width:70px;height:70px;font-size:12px}
+
+  /* colored borders for maternal/paternal/me */
+  .node.maternal{box-shadow:0 6px 22px rgba(47,191,154,0.12);border:6px solid var(--maternal);background:white}
+  .node.paternal{box-shadow:0 6px 22px rgba(241,196,15,0.12);border:6px solid var(--paternal);background:white}
+  .node.me{box-shadow:0 6px 22px rgba(52,152,219,0.12);border:6px solid var(--me);background:white}
+
+  /* small actions on node */
+  .node .actions{position:absolute;right:-8px;top:-8px;display:flex;gap:6px}
+  .node .act-btn{background:#fff;padding:6px;border-radius:8px;border:1px solid #eee;cursor:pointer;font-size:12px}
+  .node .act-btn.del{background:#e05b4f;color:white;border:none}
+
+  /* SVG overlay covers entire tree area */
+  .connector-svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+
+  /* info */
+  .details{font-size:14px;line-height:1.6}
+  .members-list{max-height:220px;overflow:auto}
+  .member-row{display:flex;justify-content:space-between;align-items:center;padding:6px 2px;border-bottom:1px dashed #eef6f2}
+  .member-row button{padding:6px 8px;border-radius:8px;border:none;background:#f6f8f8;cursor:pointer}
+  .hint{font-size:13px;color:var(--muted);text-align:center;margin-top:8px}
+
+  @media (max-width:980px){
+    .tree-card{width:100%}
+    .layout{flex-direction:column;align-items:center}
+  }
+</style>
+</head>
+<body>
+
+<h1>My Family Tree (Side-split view)</h1>
+<p class="subtitle">Click a node to set it as focal person ("You"). Maternal(left)=green, Paternal(right)=yellow.</p>
+
+<div class="top">
+  <input id="search" placeholder="Search members by name...">
+</div>
+
+<div class="layout">
+
+  <!-- Form card -->
+  <div class="card">
+    <h3 style="margin:0 0 10px 0;color:#07323a">Add / Edit Member</h3>
+    <label>Name</label><input id="name" type="text" />
+    <label>Gender</label>
+    <select id="gender"><option>Male</option><option>Female</option></select>
+    <label>DOB</label><input id="dob" type="date" />
+    <label>Father</label><select id="father"><option value="">Select Father</option></select>
+    <label>Mother</label><select id="mother"><option value="">Select Mother</option></select>
+    <button id="saveBtn" class="primary" style="margin-top:12px">Add Member</button>
+
+    <h4 style="margin-top:14px;color:#07323a">All Members</h4>
+    <div class="members-list" id="membersList"></div>
+    <div class="hint">Click a member row → selects as "You" in the big tree. Use Edit/Delete buttons to manage data.</div>
+  </div>
+
+  <!-- Tree card -->
+  <div class="card tree-card">
+    <h3 style="margin:0 0 10px 0;color:#07323a">Family Tree — Side Split</h3>
+
+    <div class="tree-wrap" id="treeWrap">
+      <!-- SVG connections -->
+      <svg class="connector-svg" id="svgConns" xmlns="http://www.w3.org/2000/svg"></svg>
+
+      <!-- generation rows will be injected here -->
+      <div id="treeRows"></div>
+    </div>
+  </div>
+
+  <!-- Details card -->
+  <div class="card">
+    <h3 style="margin:0 0 10px 0;color:#07323a">Selected Details</h3>
+    <div id="details" class="details">Select a node to view details</div>
+  </div>
+
+</div>
+
+<script>
+/* ---------------- Persistent storage & initial state ---------------- */
+const STORAGE_KEY = 'family_tree_side_split_v1';
+let members = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+
+// next id
+let nextId = members.length ? Math.max(...members.map(m=>m.id))+1 : 1;
+
+// UI refs
+const nameInput = document.getElementById('name');
+const genderInput = document.getElementById('gender');
+const dobInput = document.getElementById('dob');
+const fatherSelect = document.getElementById('father');
+const motherSelect = document.getElementById('mother');
+const saveBtn = document.getElementById('saveBtn');
+const membersList = document.getElementById('membersList');
+
+const treeWrap = document.getElementById('treeWrap');
+const treeRows = document.getElementById('treeRows');
+const svgConns = document.getElementById('svgConns');
+const detailsDiv = document.getElementById('details');
+const searchInput = document.getElementById('search');
+
+let editId = null;
+let focalId = null; // selected "You". If null, pick last added or first root.
+
+function saveAll(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(members));
+}
+
+/* ---------------- utilities ---------------- */
+function findById(id){ return members.find(m=>m.id===Number(id)); }
+function ancestorsForSide(startId, side, maxGen=3){
+  // returns array [gen0 (=start parent), gen1, gen2] up the lineage
+  const result = [];
+  let current = startId;
+  for(let g=0; g<maxGen; g++){
+    if(!current) break;
+    const node = findById(current);
+    if(!node) break;
+    const nextParentId = (side === 'mother') ? node.mother : node.father;
+    if(!nextParentId) { result.push(null); current = null; continue; }
+    const parent = findById(nextParentId);
+    result.push(parent || null);
+    current = parent ? parent.id : null;
+  }
+  return result;
+}
+
+/* ---------------- UI: parent dropdown & members list ---------------- */
+function updateParentOptions(){
+  fatherSelect.innerHTML = '<option value="">Select Father</option>';
+  motherSelect.innerHTML = '<option value="">Select Mother</option>';
+  members.forEach(m=>{
+    const o1 = document.createElement('option'); o1.value = m.id; o1.textContent = m.name;
+    const o2 = document.createElement('option'); o2.value = m.id; o2.textContent = m.name;
+    fatherSelect.appendChild(o1); motherSelect.appendChild(o2);
+  });
+}
+
+function renderMembersList(filter=''){
+  membersList.innerHTML = '';
+  const list = members.filter(m => m.name.toLowerCase().includes(filter.toLowerCase()));
+  if(list.length===0){ membersList.innerHTML = '<div style="color:#999">No members yet</div>'; return; }
+  list.forEach(m=>{
+    const row = document.createElement('div'); row.className='member-row';
+    row.innerHTML = `<div style="font-weight:600;cursor:pointer">${m.name}</div>
+      <div>
+        <button onclick="editMember(${m.id})">Edit</button>
+        <button onclick="deleteMember(${m.id})" style="margin-left:8px">Delete</button>
+      </div>`;
+    // clicking name selects as focal
+    row.querySelector('div').addEventListener('click', ()=>{ focalId = m.id; renderTree(); showDetails(m); });
+    membersList.appendChild(row);
+  });
+}
+
+/* ---------------- Add / Edit / Delete handlers ---------------- */
+saveBtn.addEventListener('click', ()=>{
+  const name = nameInput.value.trim();
+  if(!name) { alert('Name is required'); return; }
+  const gender = genderInput.value;
+  const dob = dobInput.value || '';
+  const father = fatherSelect.value ? Number(fatherSelect.value) : null;
+  const mother = motherSelect.value ? Number(motherSelect.value) : null;
+
+  // prevent returning circular parent (self or descendant) — simple check
+  if(editId){
+    if(Number(father) === editId || Number(mother) === editId){ alert('Cannot select self as parent'); return; }
+  }
+
+  if(editId){
+    const m = findById(editId);
+    // detach old parent-child links (safe simple approach: rebuild children later)
+    m.name = name; m.gender = gender; m.dob = dob; m.father = father; m.mother = mother;
+    editId = null;
+    saveBtn.textContent = 'Add Member';
+  } else {
+    const newM = { id: nextId++, name, gender, dob, father, mother, children: [] };
+    members.push(newM);
+  }
+
+  rebuildChildren(); saveAll(); updateParentOptions(); renderMembersList(searchInput.value); renderTree(); clearForm();
+});
+
+function editMember(id){
+  const m = findById(id);
+  if(!m) return;
+  editId = m.id;
+  nameInput.value = m.name; genderInput.value = m.gender; dobInput.value = m.dob || '';
+  fatherSelect.value = m.father || '';
+  motherSelect.value = m.mother || '';
+  saveBtn.textContent = 'Update Member';
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function deleteMember(id){
+  if(!confirm('Delete this member?')) return;
+  members = members.filter(m=>m.id!==id);
+  rebuildChildren(); saveAll(); updateParentOptions(); renderMembersList(searchInput.value);
+  if(focalId === id) focalId = null;
+  renderTree(); detailsDiv.innerHTML = 'Select a node to view details';
+}
+
+function clearForm(){
+  nameInput.value = ''; genderInput.value = 'Male'; dobInput.value = ''; fatherSelect.value=''; motherSelect.value='';
+}
+
+/* rebuild children arrays from father/mother references */
+function rebuildChildren(){
+  members.forEach(m=>m.children = []);
+  members.forEach(m=>{
+    if(m.father){ const p = findById(m.father); if(p) p.children.push(m.id); }
+    if(m.mother){ const p = findById(m.mother); if(p) p.children.push(m.id); }
+  });
+}
+
+/* ---------------- Tree render: side-split centered on focal ---------------- */
+function renderTree(){
+  // choose focal: if focalId set use it; else last added else first root
+  if(!focalId){
+    if(members.length) focalId = members[members.length-1].id;
+    else focalId = null;
+  }
+  treeRows.innerHTML = '';
+  svgConns.innerHTML = '';
+
+  if(!focalId || !findById(focalId)){
+    treeRows.innerHTML = '<div style="text-align:center;color:#666;padding:40px">Add members and click one to view the side-split family tree.</div>';
+    return;
+  }
+
+  const focal = findById(focalId);
+
+  // build arrays for each generation for maternal and paternal side
+  // generation indices: 3 = great-grandparents, 2 = grandparents, 1 = parents, 0 = focal (me)
+  const maxGen = 3;
+
+  const maternalGens = []; // maternalGens[gen] = array (could be null entries)
+  const paternalGens = [];
+
+  // For maternal side, get mother at gen0 (parent), then mother's parent etc.
+  const mother = findById(focal.mother);
+  const father = findById(focal.father);
+
+  // helper to get list of ancestors per generation for side
+  function gather(sideRoot){
+    // sideRoot is the immediate parent object (mother or father) or null
+    const gens = [];
+    let currentParents = [];
+    if(sideRoot) currentParents = [sideRoot];
+    else currentParents = [];
+    for(let g=0; g<=maxGen; g++){
+      gens[g] = currentParents.slice(); // copy array (could be empty)
+      // compute nextParents for next generation: parents of currentParents (grandparents)
+      const next = [];
+      currentParents.forEach(p => {
+        const pa = findById(p.father); const ma = findById(p.mother);
+        if(pa) next.push(pa);
+        if(ma) next.push(ma);
+      });
+      // dedupe by id and keep consistent order (father then mother)
+      const unique = [];
+      next.forEach(n => { if(n && !unique.find(u=>u.id===n.id)) unique.push(n); });
+      currentParents = unique;
+    }
+    return gens;
+  }
+
+  const mg = gather(mother);
+  const pg = gather(father);
+
+  // Build rows top-down: great-grandparents (gen 3) to focal (gen0)
+  // We'll create a grid with three columns: left (maternal stack), center (spacer with focal), right (paternal)
+  // For each gen, render nodes on the left and right; center for gen0 shows focal node.
+
+  // container rows
+  for(let g = maxGen; g >= 0; g--){
+    const row = document.createElement('div'); row.className='gen-row';
+    // left column
+    const leftCol = document.createElement('div'); leftCol.className='col';
+    // right column
+    const rightCol = document.createElement('div'); rightCol.className='col';
+    // center column
+    const centerCol = document.createElement('div'); centerCol.className='col center';
+
+    // populate left (maternal) nodes for this generation
+    const leftNodes = mg[g] || [];
+    if(leftNodes.length === 0){
+      // place placeholders equalizing spacing (but leave blank)
+      const placeholder = document.createElement('div'); placeholder.style.width='86px';
+      leftCol.appendChild(placeholder);
+    } else {
+      // create nodes for each ancestor (if more than 2, show first two)
+      leftNodes.forEach((anc, idx) => {
+        const node = createCircularNode(anc, 'maternal', g);
+        leftCol.appendChild(node);
+      });
+    }
+
+    // center column: only at g==0 show focal "You"
+    if(g === 0){
+      // will slot focal node here centered
+      const meNode = createCircularNode(focal, 'me', 0, true);
+      centerCol.appendChild(meNode);
+    } else {
+      // create spacing
+      const ph = document.createElement('div'); ph.style.height='110px'; centerCol.appendChild(ph);
+    }
+
+    // right column
+    const rightNodes = pg[g] || [];
+    if(rightNodes.length === 0){
+      const placeholder = document.createElement('div'); placeholder.style.width='86px';
+      rightCol.appendChild(placeholder);
+    } else {
+      rightNodes.forEach((anc, idx) => {
+        const node = createCircularNode(anc, 'paternal', g);
+        rightCol.appendChild(node);
+      });
+    }
+
+    // append columns to row
+    row.appendChild(leftCol);
+    row.appendChild(centerCol);
+    row.appendChild(rightCol);
+
+    treeRows.appendChild(row);
+  }
+
+  // after DOM nodes added, compute connectors using SVG
+  drawConnectors();
+}
+
+/* create circular node element
+   role: 'maternal' | 'paternal' | 'me'
+   gen: generation index (0..3)
+   isFocal: boolean indicates focal node style (center)
+*/
+function createCircularNode(memberObj, role, gen, isFocal=false){
+  const nodeWrap = document.createElement('div');
+  nodeWrap.className = 'node';
+  if(gen>=2) nodeWrap.classList.add('small');
+  if(gen>=3) nodeWrap.classList.add('xsmall');
+
+  if(role === 'maternal') nodeWrap.classList.add('maternal');
+  else if(role === 'paternal') nodeWrap.classList.add('paternal');
+  else if(role === 'me') nodeWrap.classList.add('me');
+
+  nodeWrap.dataset.memberId = memberObj ? memberObj.id : '';
+
+  nodeWrap.innerHTML = `<div>${memberObj ? escapeHtml(memberObj.name) : '—'}</div>`;
+  // clicking node sets as focal
+  if(memberObj){
+    nodeWrap.addEventListener('click', (ev)=>{
+      focalId = memberObj.id;
+      renderTree();
+      showDetails(memberObj);
+      ev.stopPropagation();
+    });
+  }
+  return nodeWrap;
+}
+
+/* draw SVG curved connectors between child and its parents for the visible nodes */
+function drawConnectors(){
+  svgConns.innerHTML = ''; // clear
+  // we will connect: focal <- its mother & father; parents <- grandparents; grandparents <- great-grandparents
+  // find all visible node elements and map by member id to center positions
+  const nodes = Array.from(treeWrap.querySelectorAll('.node')).reduce((map, el)=>{
+    const id = el.dataset.memberId;
+    if(id) {
+      const rect = el.getBoundingClientRect();
+      const parentRect = treeWrap.getBoundingClientRect();
+      const cx = rect.left + rect.width/2 - parentRect.left;
+      const cy = rect.top + rect.height/2 - parentRect.top;
+      map[id] = {el, cx, cy};
+    }
+    return map;
+  }, {});
+
+  // helper to draw a smooth cubic Bezier from (x1,y1) to (x2,y2) colored by side
+  function drawCurve(x1,y1,x2,y2,color){
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    const dx = (x2 - x1);
+    const dy = (y2 - y1);
+    // control points to create smooth curve up or down depending on vertical relationship
+    const mx = x1 + dx*0.5;
+    const c1x = mx; const c1y = y1;
+    const c2x = mx; const c2y = y2;
+    const d = `M ${x1} ${y1} C ${c1x} ${c1y} ${c2x} ${c2y} ${x2} ${y2}`;
+    path.setAttribute('d', d);
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-width', 4);
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke-linecap','round');
+    path.setAttribute('opacity','0.95');
+    svgConns.appendChild(path);
+  }
+
+  // connect visible members by checking parent relationships among displayed nodes
+  // for each displayed node id in nodes map, find its parents (father/mother) and draw if both present in map
+  Object.keys(nodes).forEach(childId => {
+    const child = findById(childId);
+    if(!child) return;
+    const father = child.father ? nodes[String(child.father)] : null;
+    const mother = child.mother ? nodes[String(child.mother)] : null;
+    // draw mother (left) in maternal color
+    if(mother && nodes[childId]){
+      drawCurve(mother.cx, mother.cy, nodes[childId].cx, nodes[childId].cy, getComputedStyle(document.documentElement).getPropertyValue('--maternal').trim());
+    }
+    // draw father (right) in paternal color
+    if(father && nodes[childId]){
+      drawCurve(father.cx, father.cy, nodes[childId].cx, nodes[childId].cy, getComputedStyle(document.documentElement).getPropertyValue('--paternal').trim());
+    }
+  });
+
+  // ensure SVG has correct size
+  const r = treeWrap.getBoundingClientRect();
+  svgConns.setAttribute('width', r.width);
+  svgConns.setAttribute('height', r.height);
+}
+
+/* show details */
+function showDetails(member){
+  if(!member) return;
+  detailsDiv.innerHTML = `
+    <div style="font-weight:700">${escapeHtml(member.name)}</div>
+    <div style="color:var(--muted)">${member.gender} • ${member.dob || 'N/A'}</div>
+    <hr style="margin:8px 0">
+    <div><strong>Father:</strong> ${member.father ? escapeHtml((findById(member.father)||{}).name||'N/A') : 'N/A'}</div>
+    <div><strong>Mother:</strong> ${member.mother ? escapeHtml((findById(member.mother)||{}).name||'N/A') : 'N/A'}</div>
+    <div><strong>Children:</strong> ${(member.children||[]).map(id => escapeHtml((findById(id)||{}).name||'?')).join(', ') || 'None'}</div>
+  `;
+}
+
+/* small helper */
+function escapeHtml(s){ return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+/* ---------------- search & initial render wiring ---------------- */
+searchInput.addEventListener('input', ()=>{ renderMembersList(searchInput.value); });
+
+/* initial populate if none */
+if(members.length===0){
+  // add example family quickly (optional) to show layout — you can delete these later
+  members.push(
+    {id:1,name:'Me',gender:'Female',dob:'1995-03-10',father:3,mother:2,children:[]},
+    {id:2,name:'Mother',gender:'Female',dob:'1970-05-01',father:5,mother:6,children:[1]},
+    {id:3,name:'Father',gender:'Male',dob:'1968-02-12',father:7,mother:8,children:[1]},
+    {id:5,name:'Maternal Grandfather',gender:'Male',dob:'1945-01-01',father:9,mother:10,children:[2]},
+    {id:6,name:'Maternal Grandmother',gender:'Female',dob:'1946-02-02',children:[2]},
+    {id:7,name:'Paternal Grandfather',gender:'Male',dob:'1944-03-03',children:[3]},
+    {id:8,name:'Paternal Grandmother',gender:'Female',dob:'1947-04-04',children:[3]},
+    {id:9,name:'Great Grand A',gender:'Male',dob:'1920-01-01',children:[5]},
+    {id:10,name:'Great Grand B',gender:'Female',dob:'1922-01-01',children:[5]}
+  );
+  nextId = 11;
+  rebuildChildren();
+  saveAll();
+}
+
+// build children arrays (safe)
+rebuildChildren();
+updateParentOptions();
+renderMembersList('');
+// set focal default to "Me" if exists else last member
+const meCandidate = members.find(m => m.name.toLowerCase() === 'me');
+focalId = meCandidate ? meCandidate.id : (members.length ? members[members.length-1].id : null);
+renderTree();
+
+/* redraw connectors on window resize to keep SVG paths aligned */
+window.addEventListener('resize', ()=>{
+  // small debounce
+  clearTimeout(window.__ft_resize);
+  window.__ft_resize = setTimeout(()=>{ drawConnectors(); }, 140);
+});
+</script>
+</body>
+</html>
